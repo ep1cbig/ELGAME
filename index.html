@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hacker Bizarro v9.0 - Gordo Compu Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=swap');
+        
+        body {
+            background-color: #050505;
+            color: #00ff41;
+            font-family: 'Fira Code', monospace;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .crt::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 10;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        .scanline {
+            width: 100%;
+            height: 100px;
+            z-index: 11;
+            background: linear-gradient(0deg, rgba(0, 0, 0, 0) 0%, rgba(0, 255, 65, 0.1) 50%, rgba(0, 0, 0, 0) 100%);
+            opacity: 0.1;
+            position: absolute;
+            bottom: 100%;
+            animation: scanline 8s linear infinite;
+        }
+
+        @keyframes scanline {
+            0% { bottom: 100%; }
+            100% { bottom: -100px; }
+        }
+
+        .avatar-container {
+            border: 2px solid #00ff41;
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.2);
+        }
+
+        #terminal::-webkit-scrollbar { width: 4px; }
+        #terminal::-webkit-scrollbar-thumb { background: #00ff41; }
+    </style>
+</head>
+<body class="crt flex flex-col h-screen p-2 md:p-4">
+    <div class="scanline"></div>
+
+    <!-- Header -->
+    <div class="flex justify-between items-center border-b-2 border-green-500 pb-2 mb-2">
+        <div class="text-xs md:text-lg font-bold tracking-tighter italic text-green-400">GORDO_COMPU_SYSTEM_v9</div>
+        <div id="status" class="text-[10px] px-2 py-0.5 bg-green-700 text-white rounded animate-pulse uppercase">Esperando al manco...</div>
+    </div>
+
+    <div class="flex flex-col flex-grow gap-2 overflow-hidden">
+        <!-- Visualizer -->
+        <div class="relative w-full aspect-video bg-black rounded-lg avatar-container overflow-hidden">
+            <video id="display" autoplay playsinline muted class="w-full h-full object-cover brightness-110 opacity-80"></video>
+            
+            <div id="overlay-msg" class="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-95 text-center p-6 hidden z-50">
+                <div class="text-4xl font-black text-red-500 mb-2 italic uppercase">¡Atrapado por Toxico!</div>
+                <div id="scare-text" class="text-xl text-yellow-300 font-bold"></div>
+            </div>
+
+            <div class="absolute top-2 left-2 bg-green-900 bg-opacity-70 text-[10px] p-1 border border-green-400">
+                PING: <span id="ping-val">15ms</span> | TARGET: <span id="current-target">RASTREANDO...</span>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div id="controls" class="w-full">
+            <button id="main-btn" onclick="startSnooping()" class="w-full bg-green-500 text-black py-4 font-black text-lg hover:bg-green-400 active:scale-95 transition-all uppercase rounded-md shadow-lg shadow-green-900/50">
+                CONECTAR SATÉLITE O SOS POLLO
+            </button>
+        </div>
+
+        <!-- Terminal -->
+        <div class="flex-grow bg-black bg-opacity-80 border border-green-900 rounded p-2 overflow-hidden flex flex-col">
+            <div class="text-[10px] text-green-500 mb-1 font-bold uppercase tracking-widest border-b border-green-900 flex justify-between">
+                <span>Consola de Ragnaros Lagoros</span>
+                <span id="fps-display" class="text-yellow-500">FPS: 60</span>
+            </div>
+            <div id="terminal" class="flex-grow overflow-y-auto text-[11px] md:text-sm space-y-1 font-mono">
+                <!-- Se llena dinámicamente -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const terminal = document.getElementById('terminal');
+        const display = document.getElementById('display');
+        const overlay = document.getElementById('overlay-msg');
+        const scareText = document.getElementById('scare-text');
+        const currentTargetText = document.getElementById('current-target');
+        let streamCam = null;
+        let streamScreen = null;
+        let snoopingStarted = false;
+
+        const bardeosGamer = [
+            "¡Metéle hero, la concha de la lora! ¿Qué esperás?",
+            "Ragnaros lagoros... tenés más delay que el servidor, guacho.",
+            "Ese pala es un tremendo burbujitas, ¡usá el escudo ahora, miedoso!",
+            "¡Me ninjeó el abalorio el muy forro! ¡Deolvolveme el loot!",
+            "¡Salí del fuego, pedazo de manco! Te estás quemando solo.",
+            "Se picó el WPvP en Vega de Stranglethorn, ¡estás robado!",
+            "Horda olor a pata detectada... ¡Vendite a la Alianza ya!",
+            "¿Sale mítica o sos pollo? No te animás, gordo compu.",
+            "¡Noooo, un creeper me explotó el cofre! Re rancio sos.",
+            "¿Quién fue el rancio que no iluminó la casa? Hay esqueletos en tu pieza.",
+            "¡Me caí a la lava con todo el diamante, me quiero matar!",
+            "Haceme un TP que me re perdí en la mina, zapato.",
+            "Mirá este server de cartón, se cae como tu facha.",
+            "¡F por el perrito! Lo dejaste solo en el Nether.",
+            "¿Quién quiere ser mi novia en el server? Sos un desesperado.",
+            "¡Me están haciendo RDM, llamen a un admin! ¡Baneen a este facha!",
+            "¡Fuerza de voz, fuerza de voz! No se te escucha el jopo.",
+            "Valorá tu vida, flaco, te estoy apuntando con el mouse.",
+            "Andá a dormir, sos un anti-rol de manual.",
+            "¡A la grande le puse Cuca! Como a tu setup rancio.",
+            "¡Malditos traumas de la niñez! Mirá ese corte de pelo.",
+            "¡Me quiero volver chango! No sabés ni saltar un bloque.",
+            "Súbete al coche, Bart, no hay tiempo para explicaciones.",
+            "¡Oiga, estoy tratando de comer naranjas! No me hackees.",
+            "Sin tele y sin cerveza Homer pierde la cabeza, y vos perdés el aim.",
+            "¡EZ de tu vida! Gané sin usar las manos, manco.",
+            "Alto tryhard, bañate un poco que sale olor por el USB.",
+            "¡Gordo compu! Tenés más ping que dignidad.",
+            "¡Ehh guacho! ¡Estás robado! Dame todo el oro de la subasta.",
+            "Ese tiene alto aimbot, mirá cómo me pegó ese lagazo."
+        ];
+
+        const respuestasInteligentes = {
+            'youtube': "¡AJA! Mirando videitos. ¿Tutoriales de cómo dejar de ser un manco? ¡No tiene solución!",
+            'google': "Buscando en Google... ¿'Cómo no ser un NPC'? No hay guía para eso, fiera.",
+            'whatsapp': "¡Epa! Chateando. ¡Ehh guacho! Pasame el grupo de OOC que los asusto.",
+            'facebook': "¿Todavía usás Facebook? Sos un dinosaurio del WoW Classic, ¡actualizate!",
+            'minecraft': "¡Miralo al Steve! Rompiendo cubitos. Cuidado con el Creeper rancio.",
+            'wow': "¡POR LA HORDA! Sos un Murloc de Constitución, qué mal que jugás.",
+            'roblox': "¡AJA! Te pesqué en Roblox. ¿Construyendo un castillo de caramelos?",
+            'gmail': "Leyendo mails... 'Usted ha ganado un abalorio'. ¡Es un virus, zapato!",
+            'github': "¡Apa! ¿Programando? Miralo al Bill Gates de la salada."
+        };
+
+        function log(msg, type = 'info') {
+            const div = document.createElement('div');
+            const colors = {
+                info: 'text-green-300',
+                warn: 'text-yellow-400',
+                alert: 'text-red-400 font-bold',
+                hacker: 'text-blue-400 font-bold'
+            };
+            div.className = colors[type] || 'text-white';
+            div.innerHTML = `<span class="opacity-30">${new Date().toLocaleTimeString()}</span> > ${msg}`;
+            terminal.appendChild(div);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        // Tarea de 10 segundos apenas abre
+        let timeoutInicio = setTimeout(() => {
+            if (!snoopingStarted) {
+                log("¡EHH GUACHO! ¿En serio no tocás el botón?", "alert");
+                log("¡Metéle hero, la concha de la lora! ¡Dale clic!", "warn");
+                log("Mirá que te vas a convertir en un pollo de Elwynn si no te apurás...", "alert");
+            }
+        }, 10000);
+
+        async function startSnooping() {
+            snoopingStarted = true;
+            clearTimeout(timeoutInicio);
+            try {
+                // Webcam
+                try {
+                    streamCam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+                    display.srcObject = streamCam;
+                    log("WEBCAM OK. ¡Esa cara de Jimmy Neutron no se la deseo a nadie!", "warn");
+                } catch (e) {
+                    log("No hay webcam... ¿Me ninjeaste la cámara, forro?", "alert");
+                }
+
+                // Pantalla
+                try {
+                    streamScreen = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "always" }, audio: false });
+                    log("PANTALLA OK. ¡Ehh guacho! Se picó el WPvP, veo todo.", "hacker");
+                    
+                    const videoTrack = streamScreen.getVideoTracks()[0];
+                    
+                    setInterval(() => {
+                        if (streamScreen.active && !document.hidden) {
+                            const label = videoTrack.label.toLowerCase();
+                            updateTargetLabel(label);
+                            
+                            const keys = Object.keys(respuestasInteligentes);
+                            let encontrado = false;
+
+                            for (let key of keys) {
+                                if (label.includes(key)) {
+                                    log(respuestasInteligentes[key], "hacker");
+                                    encontrado = true;
+                                    break;
+                                }
+                            }
+
+                            if (!encontrado) {
+                                const r = bardeosGamer[Math.floor(Math.random() * bardeosGamer.length)];
+                                log(r, "info");
+                            }
+                        }
+                    }, 8000);
+
+                } catch (e) {
+                    log("Cancelaste la pantalla... ¡Sos un anti-rol total!", "alert");
+                }
+
+                document.getElementById('controls').classList.add('hidden');
+
+            } catch (err) {
+                log("Error en el matchmaking... reintenta, manco.", "alert");
+            }
+        }
+
+        function updateTargetLabel(label) {
+            let target = "DESCONOCIDO";
+            if (label.includes("youtube")) target = "YOUTUBE (Viciando)";
+            if (label.includes("google")) target = "GOOGLE (Buscando hacks)";
+            if (label.includes("whatsapp")) target = "WHATSAPP (Ninjeando chats)";
+            if (label.includes("minecraft")) target = "MINECRAFT (Server de Cartón)";
+            if (label.includes("wow") || label.includes("warcraft")) target = "WORLD OF WARCRAFT";
+            currentTargetText.innerText = target;
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && snoopingStarted) {
+                log("¡EHH GUACHO! ¡TE ATRAPÉ! ¿A dónde te fuiste? ¡Report x tóxico!", "alert");
+                
+                const sustos = [
+                    "¡TE CAZASTE! ¿Qué andás mirando en Google? EZ de tu vida.",
+                    "¿Fuiste a buscar el jopo de Jimmy Neutron? ¡Manco!",
+                    "¡Ehh fiera! Volvió el gordo compu. ¡Bañate!",
+                    "¡Estás robado! Te hackeé hasta el diamante del Minecraft."
+                ];
+                scareText.innerText = sustos[Math.floor(Math.random() * sustos.length)];
+                
+                overlay.classList.remove('hidden');
+                setTimeout(() => {
+                    overlay.classList.add('hidden');
+                    log("Te pusiste nervioso, ¡se te bugeó el jopo! Jajaja.", "warn");
+                }, 2500);
+            }
+        });
+
+        // Loop de Ping Falso
+        setInterval(() => {
+            const p = Math.floor(Math.random() * 200);
+            document.getElementById('ping-val').innerText = p + "ms";
+            if(p > 150) log("¡Ragnaros lagoros! Tenés alto ping, guacho.", "warn");
+        }, 5000);
+
+        log(">> Cargando diccionario de viciado...", "info");
+        log(">> Detectando olor a chizito en el ambiente...", "info");
+    </script>
+</body>
+</html>
